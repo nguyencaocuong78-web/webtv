@@ -1,3 +1,5 @@
-https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList
-https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=12&ch_type=globalList
-https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=81&ch_type=globalList
+[
+  { "name": "KBS1", "url": "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList" },
+  { "name": "KBS2", "url": "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=12&ch_type=globalList" },
+  { "name": "KBS24", "url": "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=81&ch_type=globalList" }
+]
