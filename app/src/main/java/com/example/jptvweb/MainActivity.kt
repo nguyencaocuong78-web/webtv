@@ -504,4 +504,98 @@ class MainActivity : Activity() {
         webView.destroy()
         super.onDestroy()
     }
+        // Đặt link Raw file version.json của bạn ở đầu class MainActivity
+    private val versionCheckUrl = "https://githubusercontent.com"
+    private var isUpdating = false
+
+    private fun checkAppUpdate() {
+        if (isUpdating) return
+        thread {
+            try {
+                val noCacheUrl = "$versionCheckUrl?t=${System.currentTimeMillis()}"
+                val conn = (URL(noCacheUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "GET"
+                }
+
+                if (conn.responseCode == 200) {
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    val latestCode = json.optInt("versionCode", 0)
+                    val versionName = json.optString("versionName", "")
+                    val apkUrl = json.optString("apkUrl", "")
+
+                    // Lấy versionCode hiện tại của app đang cài trên Box
+                    val pInfo = packageManager.getPackageInfo(packageName, 0)
+                    @Suppress("DEPRECATION")
+                    val currentCode = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                        pInfo.longVersionCode.toInt()
+                    } else {
+                        pInfo.versionCode
+                    }
+
+                    if (latestCode > currentCode && apkUrl.isNotEmpty()) {
+                        runOnUiThread {
+                            Toast.makeText(
+                                this,
+                                "New version ($versionName) found. Downloading update...",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                        downloadAndInstallApk(apkUrl)
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun downloadAndInstallApk(apkUrl: String) {
+        isUpdating = true
+        thread {
+            try {
+                val apkFile = java.io.File(cacheDir, "update.apk")
+                if (apkFile.exists()) apkFile.delete()
+
+                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10000
+                    readTimeout = 15000
+                    instanceFollowRedirects = true // Bắt buộc bật vì GitHub Releases dùng link chuyển hướng CDN
+                }
+
+                if (conn.responseCode == 200) {
+                    conn.inputStream.use { input ->
+                        apkFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+
+                    val apkUri = androidx.core.content.FileProvider.getUriForFile(
+                        this,
+                        "$packageName.fileprovider",
+                        apkFile
+                    )
+
+                    val installIntent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+                        setDataAndType(apkUri, "application/vnd.android.package-archive")
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+
+                    runOnUiThread {
+                        startActivity(installIntent)
+                    }
+                }
+                conn.disconnect()
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Update download failed", Toast.LENGTH_SHORT).show()
+                }
+            } finally {
+                isUpdating = false
+            }
+        }
+    }
+
 }
