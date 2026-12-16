@@ -55,39 +55,73 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         }
 
-                webView.webViewClient = object : WebViewClient() {
+                        webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val js = """
                     (function() {
+                        // 1. Tiêm CSS cưỡng chế ẩn toàn bộ thanh menu, banner tím và ép video tràn 100% màn hình
+                        if (!document.getElementById('atv-force-fullscreen')) {
+                            var style = document.createElement('style');
+                            style.id = 'atv-force-fullscreen';
+                            style.innerHTML = `
+                                html, body {
+                                    overflow: hidden !important;
+                                    background: #000 !important;
+                                    margin: 0 !important;
+                                    padding: 0 !important;
+                                }
+                                * {
+                                    transform: none !important;
+                                    contain: none !important;
+                                }
+                                header, nav, footer,
+                                [class*="header"], [class*="gnb"], [class*="notice"],
+                                [class*="banner"], [class*="app"], [class*="chat"] {
+                                    display: none !important;
+                                    opacity: 0 !important;
+                                    visibility: hidden !important;
+                                }
+                                video {
+                                    position: fixed !important;
+                                    top: 0 !important;
+                                    left: 0 !important;
+                                    width: 100vw !important;
+                                    height: 100vh !important;
+                                    max-width: 100vw !important;
+                                    max-height: 100vh !important;
+                                    z-index: 2147483647 !important;
+                                    background: #000 !important;
+                                    object-fit: contain !important;
+                                }
+                            `;
+                            document.head.appendChild(style);
+                        }
+
+                        // 2. Tự động bấm xác nhận 5G, bật tiếng và gọi lệnh phóng to gốc của trình phát
                         var attempts = 0;
                         var timer = setInterval(function() {
                             attempts++;
-                            
-                            // 1. Tự động bấm nút xác nhận cảnh báo dữ liệu di động (dưới chữ 5G/LTE)
                             var btns = document.querySelectorAll('button, a, div');
                             for (var i = 0; i < btns.length; i++) {
                                 var txt = (btns[i].innerText || '').trim();
+                                var label = (btns[i].getAttribute('aria-label') || btns[i].getAttribute('title') || '');
                                 if (txt === '확인' || txt === '재생' || btns[i].className.indexOf('btn_play') !== -1 || btns[i].className.indexOf('confirm') !== -1) {
+                                    btns[i].click();
+                                }
+                                if (label.indexOf('전체화면') !== -1 || btns[i].className.indexOf('full') !== -1) {
                                     btns[i].click();
                                 }
                             }
 
-                            // 2. Khi thẻ <video> xuất hiện -> tự phát, bật tiếng và ép tràn 100% màn hình
                             var v = document.querySelector('video');
                             if (v) {
                                 v.muted = false;
                                 v.volume = 1.0;
                                 v.play().catch(function(){});
-                                
-                                v.style.position = 'fixed';
-                                v.style.top = '0';
-                                v.style.left = '0';
-                                v.style.width = '100vw';
-                                v.style.height = '100vh';
-                                v.style.zIndex = '999999';
-                                v.style.backgroundColor = '#000';
-                                v.style.objectFit = 'contain';
+                                if (v.requestFullscreen) {
+                                    v.requestFullscreen().catch(function(){});
+                                }
                             }
 
                             if (attempts > 25) clearInterval(timer);
@@ -97,6 +131,7 @@ class MainActivity : AppCompatActivity() {
                 view?.evaluateJavascript(js, null)
             }
         }
+
 
         webView.webChromeClient = object : WebChromeClient() {
             override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
