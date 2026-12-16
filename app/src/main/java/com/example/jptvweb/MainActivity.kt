@@ -32,9 +32,17 @@ class MainActivity : Activity() {
     private lateinit var statusTextView: TextView
     private val handler = Handler(Looper.getMainLooper())
 
-    // Thay link trang web chứa video của bạn vào đây
-    private val targetUrl = "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"
-
+    // 1. Thay link Raw file channels.json trên GitHub của bạn vào đây
+    private val remoteConfigUrl = "https://raw.githubusercontent.com/nguyencaocuong78-web/webtv/refs/heads/main/channels.json"
+    
+    // 2. Danh sách dự phòng cứng (dùng khi mới cài app lần đầu và chưa tải kịp JSON)
+    private val defaultChannels = listOf(
+        Pair("KBS1", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"),
+        Pair("KBS2", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=12&ch_type=globalList"),
+        Pair("KBS24", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=81&ch_type=globalList")
+    )
+    private var channels: List<Pair<String, String>> = defaultChannels
+    private var currentChannelIndex = 0
     private var isStreamActive = false
     private var isCheckingNetwork = false
     private var lastVideoTime = -1.0
@@ -47,12 +55,24 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUI()
 
+        // Nạp danh sách kênh đã lưu trong bộ nhớ máy (nếu có)
+        loadCachedChannels()
+
+        val prefs = getSharedPreferences("box_player_prefs", Context.MODE_PRIVATE)
+        currentChannelIndex = prefs.getInt("channel_index", 0).coerceIn(0, channels.lastIndex)
+
+        // Hỗ trợ gán kênh cố định qua ADB (ví dụ: --ei channel 2)
+        val adbChannel = intent?.getIntExtra("channel", -1) ?: -1
+        if (adbChannel in 1..channels.size) {
+            saveChannelIndex(adbChannel - 1)
+        }
+
         rootLayout = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
         }
 
         statusTextView = TextView(this).apply {
-            text = "Đang khởi tạo hệ thống và kiểm tra VPN Hàn Quốc..."
+            text = "Đang khởi tạo [${channels[currentChannelIndex].first}] và kiểm tra VPN Hàn Quốc..."
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#DD000000"))
             textSize = 22f
@@ -70,7 +90,107 @@ class MainActivity : Activity() {
 
         startConnectionMonitor()
         startVideoFreezeWatchdog()
-        schedulePeriodicMemoryCleanup()
+        schedulePeriodicUpdates()
+    }
+
+    private fun loadCachedChannels() {
+        val prefs = getSharedPreferences("box_player_prefs", Context.MODE_PRIVATE)
+        val cachedJson = prefs.getString("cached_channels_json", null)
+        if (!cachedJson.isNullOrEmpty()) {
+            val parsed = parseChannelsJson(cachedJson)
+            if (parsed.isNotEmpty()) {
+                channels = parsed
+            }
+        }
+    }
+
+    private fun parseChannelsJson(jsonStr: String): List<Pair<String, String>> {
+        val list = mutableListOf<Pair<String, String>>()
+        try {
+            val jsonArray = JSONArray(jsonStr)
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.getJSONObject(i)
+                val name = obj.optString("name", "").trim()
+                val url = obj.optString("url", "").trim()
+                if (name.isNotEmpty() && url.isNotEmpty()) {
+                    list.add(Pair(name, url))
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return list
+    }
+
+    // Tải ngầm file JSON mới nhất từ GitHub và tự cập nhật nếu link kênh thay đổi
+    private fun syncRemoteChannels() {
+        thread {
+            try {
+                // Thêm tham số thời gian để tránh GitHub/CDN trả về bản cache cũ
+                val noCacheUrl = if (remoteConfigUrl.contains("?")) {
+                    "$remoteConfigUrl&t=${System.currentTimeMillis()}"
+                } else {
+                    "$remoteConfigUrl?t=${System.currentTimeMillis()}"
+                }
+
+                val conn = (URL(noCacheUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 5000
+                    readTimeout = 5000
+                    requestMethod = "GET"
+                }
+
+                if (conn.responseCode == 200) {
+                    val rawJson = conn.inputStream.bufferedReader().use { it.readText() }
+                    val newChannels = parseChannelsJson(rawJson)
+
+                    if (newChannels.isNotEmpty()) {
+                        val oldCurrentUrl = channels.getOrNull(currentChannelIndex)?.second
+
+                        // Lưu bản mới vào bộ nhớ Box
+                        getSharedPreferences("box_player_prefs", Context.MODE_PRIVATE)
+                            .edit()
+                            .putString("cached_channels_json", rawJson)
+                            .apply()
+
+                        runOnUiThread {
+                            channels = newChannels
+                            currentChannelIndex = currentChannelIndex.coerceIn(0, channels.lastIndex)
+                            val newCurrentUrl = channels[currentChannelIndex].second
+
+                            // Nếu link của kênh đang phát bị đổi trên GitHub -> Tự nạp link mới ngay
+                            if (isStreamActive && oldCurrentUrl != null && oldCurrentUrl != newCurrentUrl) {
+                                Toast.makeText(
+                                    this,
+                                    "Phát hiện link mới cho ${channels[currentChannelIndex].first}. Đang cập nhật...",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                reloadStream("Đang cập nhật link mới...")
+                            }
+                        }
+                    }
+                }
+                conn.disconnect()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun saveChannelIndex(index: Int) {
+        currentChannelIndex = index.coerceIn(0, channels.lastIndex)
+        getSharedPreferences("box_player_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putInt("channel_index", currentChannelIndex)
+            .apply()
+    }
+
+    private fun switchChannel(newIndex: Int) {
+        saveChannelIndex(newIndex)
+        val channelName = channels[currentChannelIndex].first
+        Toast.makeText(this, "Đang chuyển sang kênh $channelName", Toast.LENGTH_SHORT).show()
+        if (isStreamActive) {
+            reloadStream("Đang mở kênh $channelName...")
+        } else {
+            statusTextView.text = "Đã chọn kênh $channelName. Đang chờ VPN Hàn Quốc..."
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -125,7 +245,7 @@ class MainActivity : Activity() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                handleConnectionLost("Trình phát vừa được làm mới để tối ưu bộ nhớ. Đang kết nối lại...")
+                handleConnectionLost("Trình phát vừa được làm mới. Đang kết nối lại...")
                 return true
             }
         }
@@ -145,16 +265,19 @@ class MainActivity : Activity() {
 
             runOnUiThread {
                 isCheckingNetwork = false
+                val channelName = channels[currentChannelIndex].first
 
                 if (country == "KR") {
                     if (!isStreamActive) {
-                        reloadStream("Đã kết nối VPN Hàn Quốc. Đang mở kênh...")
+                        reloadStream("Đã kết nối VPN Hàn Quốc. Đang mở $channelName...")
+                        // Ngay khi có mạng & VPN -> Kéo file JSON mới nhất từ GitHub
+                        syncRemoteChannels()
                     }
                     handler.postDelayed({ startConnectionMonitor() }, 10000)
                 } else {
                     val message = when (country) {
-                        "ERROR", "" -> "Mất kết nối Internet! Đang chờ khôi phục mạng..."
-                        else -> "Mất VPN Hàn Quốc (IP hiện tại: $country).\nĐang chờ OpenVPN kết nối lại..."
+                        "ERROR", "" -> "[$channelName] Mất kết nối Internet! Đang chờ mạng..."
+                        else -> "[$channelName] Mất VPN Hàn Quốc (IP: $country).\nĐang chờ OpenVPN kết nối lại..."
                     }
                     handleConnectionLost(message)
                     handler.postDelayed({ startConnectionMonitor() }, 2000)
@@ -208,7 +331,9 @@ class MainActivity : Activity() {
                                 if (freezeCount >= 3) {
                                     freezeCount = 0
                                     lastVideoTime = -1.0
-                                    reloadStream("Phát hiện luồng video bị đứng hình. Đang tải lại kênh...")
+                                    // Kiểm tra lại JSON trên GitHub phòng trường hợp link cũ vừa chết
+                                    syncRemoteChannels()
+                                    reloadStream("Video bị đứng hình. Đang tải lại ${channels[currentChannelIndex].first}...")
                                 }
                             } else {
                                 freezeCount = 0
@@ -222,7 +347,17 @@ class MainActivity : Activity() {
         }, 10000)
     }
 
-    private fun schedulePeriodicMemoryCleanup() {
+    private fun schedulePeriodicUpdates() {
+        // Kiểm tra cập nhật file JSON trên GitHub mỗi 30 phút
+        val thirtyMinutesMs = 30 * 60 * 1000L
+        handler.postDelayed(object : Runnable {
+            override fun run() {
+                if (isStreamActive) syncRemoteChannels()
+                handler.postDelayed(this, thirtyMinutesMs)
+            }
+        }, thirtyMinutesMs)
+
+        // Dọn cache WebView mỗi 6 tiếng để chống tràn RAM
         val sixHoursMs = 6 * 60 * 60 * 1000L
         handler.postDelayed(object : Runnable {
             override fun run() {
@@ -242,7 +377,7 @@ class MainActivity : Activity() {
         statusTextView.text = notice
         statusTextView.visibility = View.GONE
         webView.visibility = View.VISIBLE
-        webView.loadUrl(targetUrl)
+        webView.loadUrl(channels[currentChannelIndex].second)
     }
 
     private fun handleConnectionLost(message: String) {
@@ -299,9 +434,21 @@ class MainActivity : Activity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_1 -> {
+                val prev = (currentChannelIndex - 1 + channels.size) % channels.size
+                switchChannel(prev)
+                return true
+            }
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_2 -> {
+                val next = (currentChannelIndex + 1) % channels.size
+                switchChannel(next)
+                return true
+            }
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                Toast.makeText(this, "Đang tải lại kênh...", Toast.LENGTH_SHORT).show()
-                if (isStreamActive) reloadStream("Đang tải lại...")
+                val name = channels[currentChannelIndex].first
+                Toast.makeText(this, "Đang cập nhật cấu hình & tải lại $name...", Toast.LENGTH_SHORT).show()
+                syncRemoteChannels()
+                if (isStreamActive) reloadStream("Đang tải lại $name...")
                 return true
             }
             KeyEvent.KEYCODE_BACK -> {
