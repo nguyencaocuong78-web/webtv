@@ -22,11 +22,8 @@ class MainActivity : AppCompatActivity() {
 
     // Thay danh sách link web các kênh Nhật của bạn tại đây
     private val channels = listOf(
-        Pair("Nippon TV", "https://example.com"),
-        Pair("TV Asahi", "https://example.com"),
-        Pair("TBS", "https://example.com"),
-        Pair("Fuji TV", "https://example.com")
-    )
+        Pair("KBS1", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"),
+            )
     private var currentIndex = 0
 
     @SuppressLint("SetJavaScriptEnabled")
