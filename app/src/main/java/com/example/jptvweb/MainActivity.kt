@@ -55,17 +55,31 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         }
 
-        webView.webViewClient = object : WebViewClient() {
+                webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // Tiêm JS tự bấm play và ép thẻ <video> đầu tiên tràn 100% màn hình
                 val js = """
                     (function() {
-                        setTimeout(function() {
+                        var attempts = 0;
+                        var timer = setInterval(function() {
+                            attempts++;
+                            
+                            // 1. Tự động bấm nút xác nhận cảnh báo dữ liệu di động (dưới chữ 5G/LTE)
+                            var btns = document.querySelectorAll('button, a, div');
+                            for (var i = 0; i < btns.length; i++) {
+                                var txt = (btns[i].innerText || '').trim();
+                                if (txt === '확인' || txt === '재생' || btns[i].className.indexOf('btn_play') !== -1 || btns[i].className.indexOf('confirm') !== -1) {
+                                    btns[i].click();
+                                }
+                            }
+
+                            // 2. Khi thẻ <video> xuất hiện -> tự phát, bật tiếng và ép tràn 100% màn hình
                             var v = document.querySelector('video');
                             if (v) {
                                 v.muted = false;
+                                v.volume = 1.0;
                                 v.play().catch(function(){});
+                                
                                 v.style.position = 'fixed';
                                 v.style.top = '0';
                                 v.style.left = '0';
@@ -75,7 +89,9 @@ class MainActivity : AppCompatActivity() {
                                 v.style.backgroundColor = '#000';
                                 v.style.objectFit = 'contain';
                             }
-                        }, 1500);
+
+                            if (attempts > 25) clearInterval(timer);
+                        }, 800);
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(js, null)
