@@ -1,6 +1,8 @@
 package com.example.jptvweb
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -14,6 +16,10 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import org.json.JSONArray
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
 
@@ -22,60 +28,97 @@ class MainActivity : AppCompatActivity() {
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
-    private val channels = listOf(
-        Pair("KBS 1", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"),
-        
+    // Thay bằng link Raw file channels.json của bạn trên GitHub
+    private val configJsonUrl = "https://githubusercontent.com"
+
+    private var channels = mutableListOf(
+        Pair("KBS 1", "https://onair." + "kbs.co.kr/index.html?sname=onair&stype=live&ch_type=globalList&ch_code=11")
     )
     private var currentIndex = 0
 
-    // Mã JS tìm chính xác nút phóng to nằm ngay cạnh nút "자막보기" và giữ video luôn chạy
-    private val smartFullscreenJs = """
+    // Bước 1: Bấm xác nhận 5G, XÓA SẠCH thanh màu tím KBS+ và nút tròn TOP, sau đó cuộn video sát mép trên
+    private val preparePlayerJs = """
         (function() {
-            // 1. Bấm xác nhận cảnh báo mạng di động nếu có
             var allEls = document.querySelectorAll('button, a, div, span');
             for (var i = 0; i < allEls.length; i++) {
-                var txt = (allEls[i].innerText || '').trim();
+                var el = allEls[i];
+                if (!el || !el.parentElement) continue;
+                var txt = (el.innerText || '').trim();
+                var cls = (el.className || '').toString().toLowerCase();
+
+                // Tự bấm nút xác nhận mạng di động nếu có
                 if (txt === '확인' || txt === '계속하기') {
-                    allEls[i].click();
+                    el.click();
+                }
+
+                // Xóa sạch nút tròn TOP đang che nút phóng to ở góc dưới phải
+                if (txt.indexOf('TOP') !== -1 && txt.length <= 10) {
+                    el.style.setProperty('display', 'none', 'important');
+                    if (el.parentElement && (el.parentElement.innerText || '').trim().length <= 10) {
+                        el.parentElement.style.setProperty('display', 'none', 'important');
+                    }
+                }
+                if (cls.indexOf('btn_top') !== -1 || cls.indexOf('go_top') !== -1 || cls.indexOf('scroll-top') !== -1) {
+                    el.style.setProperty('display', 'none', 'important');
+                }
+
+                // Xóa sạch thanh banner tím "KBS+ 앱에서 보기" để không bao giờ bấm nhầm
+                if (txt.indexOf('앱에서 보기') !== -1 || txt.indexOf('KBS+') !== -1) {
+                    var targetBox = el;
+                    for (var k = 0; k < 5; k++) {
+                        if (targetBox.parentElement && targetBox.parentElement.tagName !== 'BODY') {
+                            var r = targetBox.getBoundingClientRect();
+                            if (r.height > 20 && r.height < 130 && r.width > 150) {
+                                targetBox.style.setProperty('display', 'none', 'important');
+                            }
+                            targetBox = targetBox.parentElement;
+                        }
+                    }
                 }
             }
 
-            // 2. Đảm bảo video luôn phát và có tiếng
             var v = document.querySelector('video');
-            if (v && v.readyState >= 2) {
+            if (v) {
                 v.muted = false;
                 v.volume = 1.0;
-                if (v.paused) {
-                    v.play().catch(function(){});
-                }
-
-                // Đánh thức thanh công cụ player
-                v.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
-
-                // Cách A: Tìm nút "자막보기" (như trong ảnh) rồi bấm vào phần tử nút nằm ngay bên cạnh nó
-                var captionBtn = null;
-                for (var j = 0; j < allEls.length; j++) {
-                    if ((allEls[j].innerText || '').trim() === '자막보기') {
-                        captionBtn = allEls[j];
-                        break;
-                    }
-                }
-                if (captionBtn) {
-                    var parentBox = captionBtn.parentElement;
-                    if (parentBox) {
-                        var siblings = parentBox.querySelectorAll('button, a, div[role="button"], span[role="button"], i, svg');
-                        if (siblings.length > 0) {
-                            siblings[siblings.length - 1].click();
-                        }
-                        if (captionBtn.nextElementSibling) {
-                            captionBtn.nextElementSibling.click();
-                        }
-                    }
-                }
-
-                // Cách B: Gửi phím tắt 'F' của KBS Player
-                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', keyCode: 70, which: 70, bubbles: true }));
+                v.scrollIntoView({ behavior: 'instant', block: 'start' });
             }
+        })();
+    """.trimIndent()
+
+    // Bước 2 (chạy SAU khi chạm đánh thức thanh điều khiển): Đo tọa độ nút phóng to cạnh "자막보기 / 자막끄기"
+    private val findFullscreenBtnCoordsJs = """
+        (function() {
+            var v = document.querySelector('video');
+            if (!v) return "";
+            v.scrollIntoView({ behavior: 'instant', block: 'start' });
+
+            var allEls = document.querySelectorAll('button, a, div, span');
+            var captionBtn = null;
+            for (var i = 0; i < allEls.length; i++) {
+                var t = (allEls[i].innerText || '').trim();
+                if (t === '자막보기' || t === '자막끄기') {
+                    captionBtn = allEls[i];
+                    break;
+                }
+            }
+
+            if (captionBtn) {
+                var r = captionBtn.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) {
+                    var targetX = (r.right + 38) / window.innerWidth;
+                    var targetY = (r.top + r.height / 2) / window.innerHeight;
+                    return targetX + "," + targetY;
+                }
+            }
+
+            var vr = v.getBoundingClientRect();
+            if (vr.width > 0 && vr.height > 0) {
+                var fx = (vr.right - 35) / window.innerWidth;
+                var fy = (vr.bottom - 30) / window.innerHeight;
+                return fx + "," + fy;
+            }
+            return "";
         })();
     """.trimIndent()
 
@@ -85,16 +128,71 @@ class MainActivity : AppCompatActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUI()
 
-        val rootLayout = FrameLayout(this)
-        webView = WebView(this)
-        fullscreenContainer = FrameLayout(this).apply { visibility = View.GONE }
+        val rootLayout = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        webView = WebView(this).apply { setBackgroundColor(Color.BLACK) }
+        fullscreenContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+        }
 
         rootLayout.addView(webView, FrameLayout.LayoutParams(-1, -1))
         rootLayout.addView(fullscreenContainer, FrameLayout.LayoutParams(-1, -1))
         setContentView(rootLayout)
 
         setupWebView()
-        loadChannel(currentIndex)
+        loadCachedChannels()
+        fetchRemoteChannels()
+    }
+
+    private fun loadCachedChannels() {
+        val prefs = getSharedPreferences("jptv_prefs", Context.MODE_PRIVATE)
+        val cachedJson = prefs.getString("channels_json", null)
+        if (!cachedJson.isNullOrEmpty()) {
+            parseAndApplyJson(cachedJson)
+        }
+        loadChannel(0)
+    }
+
+    private fun fetchRemoteChannels() {
+        thread {
+            try {
+                val conn = URL(configJsonUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                if (text.trim().startsWith("[")) {
+                    getSharedPreferences("jptv_prefs", Context.MODE_PRIVATE)
+                        .edit().putString("channels_json", text).apply()
+                    runOnUiThread {
+                        val oldUrl = channels.getOrNull(currentIndex)?.second
+                        parseAndApplyJson(text)
+                        val newUrl = channels.getOrNull(0)?.second
+                        if (oldUrl != newUrl && newUrl != null) {
+                            currentIndex = 0
+                            loadChannel(0)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+    }
+
+    private fun parseAndApplyJson(jsonStr: String) {
+        try {
+            val arr = JSONArray(jsonStr)
+            val newList = mutableListOf<Pair<String, String>>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val name = obj.optString("name", "Kênh ${i + 1}")
+                val url = obj.optString("url", "")
+                if (url.isNotEmpty()) {
+                    newList.add(Pair(name, url))
+                }
+            }
+            if (newList.isNotEmpty()) {
+                channels = newList
+            }
+        } catch (_: Exception) {}
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -109,10 +207,13 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             useWideViewPort = true
             loadWithOverviewMode = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         }
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val loopJs = """
@@ -120,17 +221,14 @@ class MainActivity : AppCompatActivity() {
                         var attempts = 0;
                         var timer = setInterval(function() {
                             attempts++;
-                            $smartFullscreenJs
+                            $preparePlayerJs
                             if (attempts > 15) clearInterval(timer);
-                        }, 1000);
+                        }, 800);
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(loopJs, null)
 
-                // Tự động chạm đúng góc dưới bên phải khung video sau 4 giây để kích hoạt Fullscreen
-                view?.postDelayed({
-                    triggerFullscreenSequence()
-                }, 4000)
+                view?.postDelayed({ triggerSmartFullscreen() }, 4500)
             }
         }
 
@@ -147,10 +245,12 @@ class MainActivity : AppCompatActivity() {
                 webView.visibility = View.GONE
                 hideSystemUI()
 
-                // Ép video chạy tiếp ngay lập tức sau khi đã bung toàn màn hình (không bị đứng hình)
                 webView.postDelayed({
                     webView.evaluateJavascript("var v=document.querySelector('video'); if(v){v.muted=false; v.play();}", null)
-                }, 500)
+                }, 400)
+                webView.postDelayed({
+                    webView.evaluateJavascript("var v=document.querySelector('video'); if(v && v.paused){v.play();}", null)
+                }, 1200)
             }
 
             override fun onHideCustomView() {
@@ -169,31 +269,46 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun sendTouchAt(xRatio: Float, yRatio: Float) {
+        val safeX = xRatio.coerceIn(0.02f, 0.99f)
+        val safeY = yRatio.coerceIn(0.02f, 0.99f)
         val downTime = SystemClock.uptimeMillis()
-        val x = webView.width * xRatio
-        val y = webView.height * yRatio
+        val x = webView.width * safeX
+        val y = webView.height * safeY
         val downEvent = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0)
-        val upEvent = MotionEvent.obtain(downTime, downTime + 40, MotionEvent.ACTION_UP, x, y, 0)
+        val upEvent = MotionEvent.obtain(downTime, downTime + 45, MotionEvent.ACTION_UP, x, y, 0)
         webView.dispatchTouchEvent(downEvent)
         webView.dispatchTouchEvent(upEvent)
         downEvent.recycle()
         upEvent.recycle()
     }
 
-    private fun triggerFullscreenSequence() {
+    private fun triggerSmartFullscreen() {
         if (customView != null) return
-        // Bước 1: Chạm nhẹ vào vùng góc phải thanh công cụ video (x=95%, y=62%) để hiện thanh điều khiển
-        sendTouchAt(0.95f, 0.62f)
-        // Bước 2: Sau 300ms bấm tiếp vào nút 2 mũi tên chéo và chạy JS tìm nút cạnh "자막보기"
+        // Đảm bảo thanh tím KBS+ và nút TOP đã bị ẩn sạch trước khi chạm
+        webView.evaluateJavascript(preparePlayerJs, null)
+
+        // Bước 1: Chạm vào vùng trống góc dưới bên trái video (x=0.30f, y=0.70f) — tránh xa thanh tím ở trên và các nút ở góc phải
+        webView.postDelayed({
+            sendTouchAt(0.30f, 0.70f)
+        }, 350)
+
+        // Bước 2: Đợi 500ms cho thanh điều khiển vừa hiện lên -> đo tọa độ nút phóng to và bấm vào nó
         webView.postDelayed({
             if (customView == null) {
-                sendTouchAt(0.95f, 0.62f)
-                webView.evaluateJavascript(smartFullscreenJs, null)
+                webView.evaluateJavascript(findFullscreenBtnCoordsJs) { result ->
+                    val clean = result?.replace("\"", "")?.trim() ?: ""
+                    val parts = clean.split(",")
+                    val targetX = parts.getOrNull(0)?.toFloatOrNull() ?: 0.95f
+                    val targetY = parts.getOrNull(1)?.toFloatOrNull() ?: 0.94f
+
+                    sendTouchAt(targetX, targetY)
+                }
             }
-        }, 300)
+        }, 850)
     }
 
     private fun loadChannel(index: Int) {
+        if (channels.isEmpty()) return
         if (customView != null) {
             webView.webChromeClient?.onHideCustomView()
         }
@@ -214,10 +329,9 @@ class MainActivity : AppCompatActivity() {
                 loadChannel(currentIndex)
                 return true
             }
-            // Bấm nút OK trên remote để kích hoạt bung full ngay nếu mạng load chậm
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
                 if (customView == null) {
-                    triggerFullscreenSequence()
+                    triggerSmartFullscreen()
                     return true
                 }
             }
