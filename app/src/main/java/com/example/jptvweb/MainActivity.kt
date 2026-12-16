@@ -55,82 +55,75 @@ class MainActivity : AppCompatActivity() {
             userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
         }
 
-                        webView.webViewClient = object : WebViewClient() {
+                                // Đảm bảo WebView luôn nhận phím từ điều khiển TV
+        webView.isFocusable = true
+        webView.isFocusableInTouchMode = true
+        webView.requestFocus()
+
+        webView.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 val js = """
                     (function() {
-                        // 1. Tiêm CSS cưỡng chế ẩn toàn bộ thanh menu, banner tím và ép video tràn 100% màn hình
-                        if (!document.getElementById('atv-force-fullscreen')) {
-                            var style = document.createElement('style');
-                            style.id = 'atv-force-fullscreen';
-                            style.innerHTML = `
-                                html, body {
-                                    overflow: hidden !important;
-                                    background: #000 !important;
-                                    margin: 0 !important;
-                                    padding: 0 !important;
-                                }
-                                * {
-                                    transform: none !important;
-                                    contain: none !important;
-                                }
-                                header, nav, footer,
-                                [class*="header"], [class*="gnb"], [class*="notice"],
-                                [class*="banner"], [class*="app"], [class*="chat"] {
-                                    display: none !important;
-                                    opacity: 0 !important;
-                                    visibility: hidden !important;
-                                }
-                                video {
-                                    position: fixed !important;
-                                    top: 0 !important;
-                                    left: 0 !important;
-                                    width: 100vw !important;
-                                    height: 100vh !important;
-                                    max-width: 100vw !important;
-                                    max-height: 100vh !important;
-                                    z-index: 2147483647 !important;
-                                    background: #000 !important;
-                                    object-fit: contain !important;
-                                }
-                            `;
-                            document.head.appendChild(style);
-                        }
-
-                        // 2. Tự động bấm xác nhận 5G, bật tiếng và gọi lệnh phóng to gốc của trình phát
+                        var clickedConfirm = false;
+                        var clickedFull = false;
                         var attempts = 0;
+
                         var timer = setInterval(function() {
                             attempts++;
-                            var btns = document.querySelectorAll('button, a, div');
-                            for (var i = 0; i < btns.length; i++) {
-                                var txt = (btns[i].innerText || '').trim();
-                                var label = (btns[i].getAttribute('aria-label') || btns[i].getAttribute('title') || '');
-                                if (txt === '확인' || txt === '재생' || btns[i].className.indexOf('btn_play') !== -1 || btns[i].className.indexOf('confirm') !== -1) {
-                                    btns[i].click();
-                                }
-                                if (label.indexOf('전체화면') !== -1 || btns[i].className.indexOf('full') !== -1) {
-                                    btns[i].click();
+
+                            // 1. Tự động bấm nút xác nhận mạng di động (nếu xuất hiện)
+                            if (!clickedConfirm) {
+                                var confirmBtns = document.querySelectorAll('button, a');
+                                for (var i = 0; i < confirmBtns.length; i++) {
+                                    var t = (confirmBtns[i].innerText || '').trim();
+                                    if (t === '확인' || t === '계속하기') {
+                                        confirmBtns[i].click();
+                                        clickedConfirm = true;
+                                        break;
+                                    }
                                 }
                             }
 
+                            // 2. Khi video đã chạy, bật tiếng và tự bấm nút Fullscreen gốc của trình phát
                             var v = document.querySelector('video');
-                            if (v) {
+                            if (v && v.readyState >= 2) {
                                 v.muted = false;
                                 v.volume = 1.0;
                                 v.play().catch(function(){});
-                                if (v.requestFullscreen) {
-                                    v.requestFullscreen().catch(function(){});
+
+                                if (!clickedFull) {
+                                    // Tìm nút phóng to toàn màn hình của trình phát KBS
+                                    var allBtns = document.querySelectorAll('button');
+                                    for (var j = 0; j < allBtns.length; j++) {
+                                        var label = (allBtns[j].getAttribute('aria-label') || allBtns[j].getAttribute('title') || allBtns[j].innerText || '');
+                                        if (label.indexOf('전체화면') !== -1 || label.toLowerCase().indexOf('fullscreen') !== -1) {
+                                            allBtns[j].click();
+                                            clickedFull = true;
+                                            break;
+                                        }
+                                    }
+                                    // Dự phòng: gọi thẳng API toàn màn hình của khung chứa player
+                                    if (!clickedFull) {
+                                        var playerBox = v.parentElement;
+                                        if (playerBox && playerBox.requestFullscreen) {
+                                            playerBox.requestFullscreen().catch(function(){});
+                                            clickedFull = true;
+                                        }
+                                    }
                                 }
                             }
 
-                            if (attempts > 25) clearInterval(timer);
-                        }, 800);
+                            if (attempts > 30 || (clickedConfirm && clickedFull)) {
+                                clearInterval(timer);
+                            }
+                        }, 1000);
                     })();
                 """.trimIndent()
                 view?.evaluateJavascript(js, null)
             }
         }
+
 
 
         webView.webChromeClient = object : WebChromeClient() {
