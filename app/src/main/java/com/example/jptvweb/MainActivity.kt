@@ -502,12 +502,7 @@ class MainActivity : Activity() {
         if (hasFocus) hideSystemUI()
     }
 
-    override fun onDestroy() {
-        handler.removeCallbacksAndMessages(null)
-        webView.destroy()
-        super.onDestroy()
-    }
-        
+           
     private fun checkAppUpdate() {
         if (isUpdating) return
         thread {
@@ -597,5 +592,9 @@ class MainActivity : Activity() {
             }
         }
     }
-
+ override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        webView.destroy()
+        super.onDestroy()
+    }
 }
