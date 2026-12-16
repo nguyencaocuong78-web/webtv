@@ -1,8 +1,8 @@
-package com.example.jptvweb // Đổi lại theo package name của bạn
+package com.example.jptvweb
 
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,7 +20,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.app.AppCompatActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,7 +35,6 @@ class MainActivity : Activity() {
     // Thay link trang web chứa video của bạn vào đây
     private val targetUrl = "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"
 
-    // Biến quản lý trạng thái
     private var isStreamActive = false
     private var isCheckingNetwork = false
     private var lastVideoTime = -1.0
@@ -70,7 +68,6 @@ class MainActivity : Activity() {
 
         setContentView(rootLayout)
 
-        // Khởi chạy 3 tiến trình giám sát tự động
         startConnectionMonitor()
         startVideoFreezeWatchdog()
         schedulePeriodicMemoryCleanup()
@@ -116,7 +113,6 @@ class MainActivity : Activity() {
                 }
             }
 
-            // Tự động phục hồi nếu tiến trình đồ họa của WebView bị tràn RAM và sập
             override fun onRenderProcessGone(
                 view: WebView?,
                 detail: RenderProcessGoneDetail?
@@ -140,7 +136,6 @@ class MainActivity : Activity() {
         ))
     }
 
-    // 1. Giám sát mạng & IP Hàn Quốc (có API dự phòng)
     private fun startConnectionMonitor() {
         if (isCheckingNetwork || isFinishing) return
         isCheckingNetwork = true
@@ -155,7 +150,6 @@ class MainActivity : Activity() {
                     if (!isStreamActive) {
                         reloadStream("Đã kết nối VPN Hàn Quốc. Đang mở kênh...")
                     }
-                    // Mạng ổn định: kiểm tra định kỳ mỗi 10 giây
                     handler.postDelayed({ startConnectionMonitor() }, 10000)
                 } else {
                     val message = when (country) {
@@ -163,7 +157,6 @@ class MainActivity : Activity() {
                         else -> "Mất VPN Hàn Quốc (IP hiện tại: $country).\nĐang chờ OpenVPN kết nối lại..."
                     }
                     handleConnectionLost(message)
-                    // Đang lỗi: kiểm tra nhanh mỗi 2 giây
                     handler.postDelayed({ startConnectionMonitor() }, 2000)
                 }
             }
@@ -190,13 +183,11 @@ class MainActivity : Activity() {
                 }
                 conn.disconnect()
             } catch (_: Exception) {
-                // Thử tiếp API dự phòng
             }
         }
         return "ERROR"
     }
 
-    // 2. Watchdog phát hiện video bị đứng hình (buffering vô tận)
     private fun startVideoFreezeWatchdog() {
         handler.postDelayed(object : Runnable {
             override fun run() {
@@ -214,7 +205,6 @@ class MainActivity : Activity() {
                         if (currentTime > 0) {
                             if (currentTime == lastVideoTime) {
                                 freezeCount++
-                                // Đứng hình liên tục 3 lần kiểm tra (15 giây) -> Tự tải lại trang
                                 if (freezeCount >= 3) {
                                     freezeCount = 0
                                     lastVideoTime = -1.0
@@ -232,7 +222,6 @@ class MainActivity : Activity() {
         }, 10000)
     }
 
-    // 3. Tự dọn cache mỗi 6 tiếng để tránh tràn RAM khi chạy 24/7
     private fun schedulePeriodicMemoryCleanup() {
         val sixHoursMs = 6 * 60 * 60 * 1000L
         handler.postDelayed(object : Runnable {
@@ -308,7 +297,6 @@ class MainActivity : Activity() {
         webView.evaluateJavascript(js, null)
     }
 
-    // Hỗ trợ điều khiển từ xa (Remote TV)
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
@@ -331,6 +319,7 @@ class MainActivity : Activity() {
     }
 
     private fun hideSystemUI() {
+        @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
