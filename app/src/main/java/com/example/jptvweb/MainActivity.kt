@@ -23,9 +23,8 @@ class MainActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
     private val channels = listOf(
-        Pair("KBS 1", "https://kbs.co.kr"),
-        Pair("KBS 2", "https://kbs.co.kr"),
-        Pair("KBS NEWS D", "https://kbs.co.kr")
+        Pair("KBS 1", "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"),
+        
     )
     private var currentIndex = 0
 
