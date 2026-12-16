@@ -200,6 +200,8 @@ class MainActivity : Activity() {
         webView = WebView(this).apply {
             visibility = View.GONE
             setBackgroundColor(Color.BLACK)
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
 
         webView.settings.apply {
@@ -434,37 +436,50 @@ class MainActivity : Activity() {
         webView.evaluateJavascript(js, null)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_1 -> {
-                val prev = (currentChannelIndex - 1 + channels.size) % channels.size
-                switchChannel(prev)
-                return true
-            }
-            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_2 -> {
-                val next = (currentChannelIndex + 1) % channels.size
-                switchChannel(next)
-                return true
-            }
-            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
-                val name = channels[currentChannelIndex].first
-                Toast.makeText(this, "Đang cập nhật cấu hình & tải lại $name...", Toast.LENGTH_SHORT).show()
-                syncRemoteChannels()
-                if (isStreamActive) reloadStream("Đang tải lại $name...")
-                return true
-            }
-            KeyEvent.KEYCODE_BACK -> {
-                val now = System.currentTimeMillis()
-                if (now - lastBackPressTime < 2000) {
-                    finish()
-                } else {
-                    lastBackPressTime = now
-                    Toast.makeText(this, "Bấm Back lần nữa để thoát ứng dụng", Toast.LENGTH_SHORT).show()
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            when (event.keyCode) {
+                // Phím Lên hoặc Tăng kênh (CH+ / PageUp) -> Kênh tiếp theo
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_CHANNEL_UP,
+                KeyEvent.KEYCODE_PAGE_UP -> {
+                    val next = (currentChannelIndex + 1) % channels.size
+                    switchChannel(next)
+                    return true
                 }
-                return true
+// Phím Xuống hoặc Giảm kênh (CH- / PageDown) -> Kênh trước đó
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_CHANNEL_DOWN,
+                KeyEvent.KEYCODE_PAGE_DOWN -> {
+                    val prev = (currentChannelIndex - 1 + channels.size) % channels.size
+                    switchChannel(prev)
+                    return true
+                }
+
+                // Phím OK / Enter -> Đồng bộ link JSON & tải lại kênh hiện tại
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER -> {
+                    val name = channels[currentChannelIndex].first
+                    Toast.makeText(this, "Syncing config & reloading $name...", Toast.LENGTH_SHORT).show()
+                    syncRemoteChannels()
+                    if (isStreamActive) reloadStream("Loading $name stream...")
+                    return true
+                }
+
+                // Phím Back -> Bấm 2 lần trong 2 giây để thoát
+                KeyEvent.KEYCODE_BACK -> {
+                    val now = System.currentTimeMillis()
+                    if (now - lastBackPressTime < 2000) {
+                        finish()
+                    } else {
+                        lastBackPressTime = now
+                        Toast.makeText(this, "Press Back again to exit", Toast.LENGTH_SHORT).show()
+                    }
+                    return true
+                }
             }
         }
-        return super.onKeyDown(keyCode, event)
+        return super.dispatchKeyEvent(event)
     }
 
     private fun hideSystemUI() {
