@@ -31,14 +31,12 @@ class MainActivity : AppCompatActivity() {
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var isSequenceRunning = false
 
-    // Bộ giám sát mạng & phát hiện video đứng hình
     private lateinit var connectivityManager: ConnectivityManager
     private var wasDisconnected = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private var lastVideoTime = -1.0
     private var stallCount = 0
 
-    // Danh sách kênh gắn trực tiếp trong code để test (bấm Lên/Xuống trên remote để chuyển kênh)
     private val baseOnAirUrl = "https://onair." + "kbs.co.kr/index.html?sname=onair&stype=live&ch_type=globalList&ch_code="
     private val channels = listOf(
         Pair("KBS 1", "${baseOnAirUrl}11"),
@@ -68,7 +66,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Kiểm tra ngầm mỗi 15 giây: nếu video bị đứng hình quá 30 giây thì tự reload
     private val streamWatchdog = object : Runnable {
         override fun run() {
             if (!wasDisconnected && ::webView.isInitialized) {
@@ -95,6 +92,22 @@ class MainActivity : AppCompatActivity() {
             mainHandler.postDelayed(this, 15000)
         }
     }
+
+    // Tự tìm nút xác nhận cảnh báo 5G ("확인") và bấm ngay khi nó xuất hiện
+    private val dismiss5gWarningJs = """
+        (function() {
+            var clicked = false;
+            var els = document.querySelectorAll('button, a, div, span');
+            for (var i = 0; i < els.length; i++) {
+                var txt = (els[i].innerText || '').trim();
+                if (txt === '확인') {
+                    els[i].click();
+                    clicked = true;
+                }
+            }
+            return clicked ? "OK" : "WAIT";
+        })();
+    """.trimIndent()
 
     // Bước 1 & 2: Đóng thanh màu tím KBS+, ẩn nút TOP, và kéo xuống nửa màn hình
     private val step1ClosePurpleAndScrollJs = """
@@ -250,20 +263,35 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.evaluateJavascript("""
-                    (function() {
-                        var btns = document.querySelectorAll('button');
-                        for (var i = 0; i < btns.length; i++) {
-                            if ((btns[i].innerText || '').trim() === '확인') btns[i].click();
-                        }
-                    })();
-                """.trimIndent(), null)
 
+                // Quét liên tục mỗi 600ms trong 5 giây đầu để bấm ngay nút "확인" của bảng cảnh báo 5G
+                val autoClick5g = """
+                    (function() {
+                        var count = 0;
+                        var t = setInterval(function() {
+                            count++;
+                            var res = ($dismiss5gWarningJs);
+                            if (res === "OK" || count > 10) clearInterval(t);
+                        }, 600);
+                    })();
+                """.trimIndent()
+                view?.evaluateJavascript(autoClick5g, null)
+
+                // Dự phòng: gửi 1 cú chạm vật lý đúng vị trí nút "확인" (0.50f, 0.34f) sau 2.5 giây nếu nút chưa đóng
+                view?.postDelayed({
+                    view.evaluateJavascript(dismiss5gWarningJs) { res ->
+                        if (res?.contains("WAIT") == true) {
+                            sendTouchAt(0.50f, 0.34f)
+                        }
+                    }
+                }, 2500)
+
+                // Đợi tổng cộng 7.5 giây (sau khi bảng 5G đã đóng và video đã chạy) rồi mới thực hiện chuỗi 5 bước bung full
                 if (!isSequenceRunning) {
                     isSequenceRunning = true
                     view?.postDelayed({
                         runStepByStepFullscreen()
-                    }, 6000)
+                    }, 7500)
                 }
             }
         }
