@@ -1,4 +1,4 @@
-package com.example.boxplayer // Đổi lại theo package name của bạn
+package com.example.jptvweb // Đổi lại theo package name của bạn
 
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -14,7 +14,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     // Thay link trang web chứa video của bạn vào đây
-    private val targetUrl = "https://example.com"
+    private val targetUrl = "https://onair.kbs.co.kr/m/index.html?sname=onair&stype=live&ch_code=11&ch_type=globalList"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
