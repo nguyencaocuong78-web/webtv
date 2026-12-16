@@ -20,6 +20,16 @@ jobs:
 
       - name: Generate TV Banner (320x180)
         run: |
+          pip install pillow
+          mkdir -p app/src/main/res/drawable
+          python3 -c "
+          from PIL import Image, ImageDraw
+          img = Image.new('RGB', (320, 180), color=(211, 47, 47))
+          d = ImageDraw.Draw(img)
+          d.text((110, 80), 'JP TV WEB', fill=(255, 255, 255))
+          img.save('app/src/main/res/drawable/tv_banner.png')
+          "
+
           mkdir -p app/src/main/res/drawable
           python3 -c "
           from PIL import Image, ImageDraw
