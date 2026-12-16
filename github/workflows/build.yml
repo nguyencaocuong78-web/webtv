@@ -1,0 +1,44 @@
+name: Build ATV14 Web TV APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generate TV Banner (320x180)
+        run: |
+          mkdir -p app/src/main/res/drawable
+          python3 -c "
+          from PIL import Image, ImageDraw
+          img = Image.new('RGB', (320, 180), color=(211, 47, 47))
+          d = ImageDraw.Draw(img)
+          d.text((110, 80), 'JP TV WEB', fill=(255, 255, 255))
+          img.save('app/src/main/res/drawable/tv_banner.png')
+          "
+
+      - name: Setup Gradle & Build Debug APK
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Assemble Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JPTV-ATV14-Debug
+          path: app/build/outputs/apk/debug/app-debug.apk
