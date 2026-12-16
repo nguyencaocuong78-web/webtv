@@ -36,6 +36,9 @@ class MainActivity : Activity() {
 
     // 1. Thay link Raw file channels.json trên GitHub của bạn vào đây
     private val remoteConfigUrl = "https://raw.githubusercontent.com/nguyencaocuong78-web/webtv/refs/heads/main/channels.json"
+    // 2. Đặt link Raw file version.json của bạn ngay tại đây
+    private val versionCheckUrl = "https://raw.githubusercontent.com/nguyencaocuong78-web/webtv/refs/heads/main/version.json"
+    private var isUpdating = false
     
     // 2. Danh sách dự phòng cứng (dùng khi mới cài app lần đầu và chưa tải kịp JSON)
     private val defaultChannels = listOf(
@@ -504,10 +507,7 @@ class MainActivity : Activity() {
         webView.destroy()
         super.onDestroy()
     }
-        // Đặt link Raw file version.json của bạn ở đầu class MainActivity
-    private val versionCheckUrl = "https://githubusercontent.com"
-    private var isUpdating = false
-
+        
     private fun checkAppUpdate() {
         if (isUpdating) return
         thread {
