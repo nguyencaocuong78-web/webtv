@@ -13,7 +13,7 @@
         android:icon="@drawable/tv_banner"
         android:label="JP TV Live"
         android:theme="@style/Theme.AppCompat.NoActionBar"
-        android:usesHardwareAccelerated="true"
+        android:HardwareAccelerated="true"
         android:usesCleartextTraffic="true">
 
         <activity
