@@ -5,6 +5,9 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,37 +21,36 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generate TV Banner (320x180)
-        run: |
-          pip install pillow
-          mkdir -p app/src/main/res/drawable
-          python3 -c "
-          from PIL import Image, ImageDraw
-          img = Image.new('RGB', (320, 180), color=(211, 47, 47))
-          d = ImageDraw.Draw(img)
-          d.text((110, 80), 'JP TV WEB', fill=(255, 255, 255))
-          img.save('app/src/main/res/drawable/tv_banner.png')
-          "
-
-          mkdir -p app/src/main/res/drawable
-          python3 -c "
-          from PIL import Image, ImageDraw
-          img = Image.new('RGB', (320, 180), color=(211, 47, 47))
-          d = ImageDraw.Draw(img)
-          d.text((110, 80), 'JP TV WEB', fill=(255, 255, 255))
-          img.save('app/src/main/res/drawable/tv_banner.png')
-          "
-
-      - name: Setup Gradle & Build Debug APK
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Assemble Debug APK
-        run: gradle assembleDebug
+      - name: Decode Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "$KEYSTORE_BASE64" | base64 -d > app/jptv-release.jks
 
-      - name: Upload APK
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JPTV-ATV14-Debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: JPTV-ATV14-Release
+          path: app/build/outputs/apk/release/app-release.apk
+
+      - name: Publish to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Release
+          files: app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
