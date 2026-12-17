@@ -77,7 +77,7 @@ class MainActivity : Activity() {
         }
 
         statusTextView = TextView(this).apply {
-            text = "Đang khởi tạo [${channels[currentChannelIndex].first}] và kiểm tra VPN Hàn Quốc..."
+            text = "Starting [${channels[currentChannelIndex].first}] checking Net..."
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#DD000000"))
             textSize = 22f
@@ -165,10 +165,10 @@ class MainActivity : Activity() {
                             if (isStreamActive && oldCurrentUrl != null && oldCurrentUrl != newCurrentUrl) {
                                 Toast.makeText(
                                     this,
-                                    "Phát hiện link mới cho ${channels[currentChannelIndex].first}. Đang cập nhật...",
+                                    "New link detected ${channels[currentChannelIndex].first}. Updating...",
                                     Toast.LENGTH_LONG
                                 ).show()
-                                reloadStream("Đang cập nhật link mới...")
+                                reloadStream("Updating new link ...")
                             }
                         }
                     }
@@ -190,11 +190,11 @@ class MainActivity : Activity() {
     private fun switchChannel(newIndex: Int) {
         saveChannelIndex(newIndex)
         val channelName = channels[currentChannelIndex].first
-        Toast.makeText(this, "Đang chuyển sang kênh $channelName", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Switching to a new channel $channelName", Toast.LENGTH_SHORT).show()
         if (isStreamActive) {
-            reloadStream("Đang mở kênh $channelName...")
+            reloadStream("Openning $channelName...")
         } else {
-            statusTextView.text = "Đã chọn kênh $channelName. Đang chờ VPN Hàn Quốc..."
+            statusTextView.text = "Channel selected $channelName. waiting Net ..."
         }
     }
 
@@ -236,7 +236,7 @@ class MainActivity : Activity() {
             ) {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame == true) {
-                    handleConnectionLost("Không thể tải trang phát video. Đang kiểm tra lại mạng...")
+                    handleConnectionLost("Unable to load the video player page. Rechecking your network...")
                 }
             }
 
@@ -252,7 +252,7 @@ class MainActivity : Activity() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT
                 ))
-                handleConnectionLost("Trình phát vừa được làm mới. Đang kết nối lại...")
+                handleConnectionLost("Player refreshed. Reconnecting...")
                 return true
             }
         }
@@ -276,15 +276,15 @@ class MainActivity : Activity() {
 
                 if (country == "KR") {
                     if (!isStreamActive) {
-                        reloadStream("Đã kết nối VPN Hàn Quốc. Đang mở $channelName...")
+                        reloadStream("Connected Net. Openning $channelName...")
                         // Ngay khi có mạng & VPN -> Kéo file JSON mới nhất từ GitHub
                         syncRemoteChannels()
                     }
                     handler.postDelayed({ startConnectionMonitor() }, 10000)
                 } else {
                     val message = when (country) {
-                        "ERROR", "" -> "[$channelName] Mất kết nối Internet! Đang chờ mạng..."
-                        else -> "[$channelName] Mất VPN Hàn Quốc (IP: $country).\nĐang chờ OpenVPN kết nối lại..."
+                        "ERROR", "" -> "[$channelName] No Internet connection! Waiting for network..."
+                        else -> "[$channelName] Mất VPN Hàn Quốc (IP: $country).\nWaiting for OpenNet to reconnect.."
                     }
                     handleConnectionLost(message)
                     handler.postDelayed({ startConnectionMonitor() }, 2000)
@@ -340,7 +340,7 @@ class MainActivity : Activity() {
                                     lastVideoTime = -1.0
                                     // Kiểm tra lại JSON trên GitHub phòng trường hợp link cũ vừa chết
                                     syncRemoteChannels()
-                                    reloadStream("Video bị đứng hình. Đang tải lại ${channels[currentChannelIndex].first}...")
+                                    reloadStream("Video froze. Reloading ${channels[currentChannelIndex].first}...")
                                 }
                             } else {
                                 freezeCount = 0
@@ -370,7 +370,7 @@ class MainActivity : Activity() {
             override fun run() {
                 if (isStreamActive) {
                     webView.clearCache(true)
-                    reloadStream("Đang làm mới bộ nhớ định kỳ...")
+                    reloadStream("memory refresh...")
                 }
                 handler.postDelayed(this, sixHoursMs)
             }
