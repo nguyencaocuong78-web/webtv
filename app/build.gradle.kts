@@ -9,12 +9,13 @@ android {
 
     defaultConfig {
         applicationId = "com.example.jptvweb"
-        minSdk = 23
+        minSdk = 21
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
     }
-signingConfigs {
+
+    signingConfigs {
         create("release") {
             val keystoreFile = file("jptv-release.jks")
             if (keystoreFile.exists()) {
@@ -32,17 +33,12 @@ signingConfigs {
             signingConfig = signingConfigs.getByName("release")
         }
     }
-}
 
-    buildTypes {
-        release {
-            isMinifyEnabled = false
-        }
-    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = "17"
     }
