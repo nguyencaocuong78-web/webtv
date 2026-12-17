@@ -279,6 +279,7 @@ class MainActivity : Activity() {
                         reloadStream("Connected Net. Openning $channelName...")
                         // Ngay khi có mạng & VPN -> Kéo file JSON mới nhất từ GitHub
                         syncRemoteChannels()
+                        checkAppUpdate()
                     }
                     handler.postDelayed({ startConnectionMonitor() }, 10000)
                 } else {
@@ -371,6 +372,7 @@ class MainActivity : Activity() {
                 if (isStreamActive) {
                     webView.clearCache(true)
                     reloadStream("memory refresh...")
+                    checkAppUpdate()
                 }
                 handler.postDelayed(this, sixHoursMs)
             }
@@ -465,6 +467,7 @@ class MainActivity : Activity() {
                     val name = channels[currentChannelIndex].first
                     Toast.makeText(this, "Syncing config & reloading $name...", Toast.LENGTH_SHORT).show()
                     syncRemoteChannels()
+                    checkAppUpdate()
                     if (isStreamActive) reloadStream("Loading $name stream...")
                     return true
                 }
