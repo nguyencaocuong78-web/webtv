@@ -285,7 +285,7 @@ class MainActivity : Activity() {
                 } else {
                     val message = when (country) {
                         "ERROR", "" -> "[$channelName] No Internet connection! Waiting for network..."
-                        else -> "[$channelName] Mất VPN Hàn Quốc (IP: $country).\nWaiting for OpenNet to reconnect.."
+                        else -> "[$channelName] OpenNet connection lost (IP: $country).\nWaiting for OpenNet to reconnect.."
                     }
                     handleConnectionLost(message)
                     handler.postDelayed({ startConnectionMonitor() }, 2000)
